@@ -1,6 +1,6 @@
 # SailToken - Project Plan
 
-Status: 2026-10-10 - Phases 0 to 5 done and released as 0.5.0, the
+Status: 2026-12-29 - Phases 0 to 5 done and released as 0.5.0, the
 import of Phase 7 as 0.6.0, tested on the Jolla Phone.
 0.1.0 was the MVP (create, unlock, scan or type in accounts, codes that
 match KeePassXC and a real service's login, auto-lock, backups; cold
@@ -16,7 +16,9 @@ the name SailToken (section 14, 2026-10-09). Phase 6: 0.5.0 was
 submitted to the Jolla Store on 2026-10-09. 0.6.0 adds the import from
 Google Authenticator's export codes and Aegis vaults
 (`docs/import-formats.md`) and replaces 0.5.0 in the submission
-(section 14, 2026-10-10).
+(section 14, 2026-10-10). 0.6.1 (2026-12-29) fixes saving a file that
+keeps AES-KDF, which KeePass 2 refused to open; every fixture saved by
+it opens in KeePass 2.61.1 except Twofish, which was not checked.
 
 SailToken is the "separate authenticator app" that SailVault's plan
 (section 4 there) left for a later, independent project. It shares no
