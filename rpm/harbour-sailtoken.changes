@@ -1,3 +1,8 @@
+* Tue Dec 29 2026 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.1-1
+- Fix saving files that use AES-KDF: KeePass 2 refused to open them with
+  "Unknown key derivation function"; saving such a file again with this
+  version repairs it. KeePassXC was not affected
+
 * Sat Oct 10 2026 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.0-1
 - Move your accounts from Android: scan the export codes of Google
   Authenticator, or import an Aegis backup, encrypted or plain, from
