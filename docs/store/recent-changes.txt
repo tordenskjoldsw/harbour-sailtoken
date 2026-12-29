@@ -1,2 +1,1 @@
-First release in the Jolla Store.
-Move your accounts from Android: scan Google Authenticator's export codes or import an Aegis backup (Settings > Import accounts).
+Fixed: KeePass 2 could not open a file with AES-KDF after SailToken had saved it ("Unknown key derivation function"). Save the file once with this version, for example by editing an account, and KeePass 2 opens it again. KeePassXC was not affected.
