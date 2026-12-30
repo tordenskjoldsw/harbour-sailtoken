@@ -64,6 +64,8 @@ private slots:
     void savesAnEarlierMergeBeforeItCountsAsSynced();
     void uploadsAnEditWhoseSaveFailed_data();
     void uploadsAnEditWhoseSaveFailed();
+    void mergesAnOlderCopyAddedLater_data();
+    void mergesAnOlderCopyAddedLater();
     void aDownloadWaitsForAFileMerge_data();
     void aDownloadWaitsForAFileMerge();
     void aNewPathKeepsAConfirmation();
@@ -266,6 +268,38 @@ void SyncTest::uploadsAnEditWhoseSaveFailed()
 
 
 
+
+void SyncTest::mergesAnOlderCopyAddedLater_data()
+{
+    QTest::addColumn<bool>("inTheApp");
+    QTest::newRow("file deleted in the app") << true;
+    QTest::newRow("file gone at the start") << false;
+}
+
+void SyncTest::mergesAnOlderCopyAddedLater()
+{
+    QFETCH(bool, inTheApp);
+    const QString copy = m_directory->filePath(QStringLiteral("older.kdbx"));
+    QVERIFY(writeFile(copy, localFile()));
+    add(QStringLiteral("Newer"));
+    waitUntilSynced();
+    if (inTheApp) {
+        QVERIFY(m_authenticator->removeFile());
+    } else {
+        QVERIFY(QFile::remove(Databases::databasePath(Databases::DefaultName)));
+        makeDevice();
+    }
+
+    m_authenticator->setSourcePath(copy);
+    m_authenticator->addFile(Password, Authenticator::KdfStandard);
+    QTRY_COMPARE_WITH_TIMEOUT(m_authenticator->state(), Authenticator::Unlocked, TimeoutMs);
+    // The configuration came with the file and needs a confirmation again.
+    QTRY_COMPARE_WITH_TIMEOUT(m_sync->problem(), Sync::Unconfirmed, TimeoutMs);
+    m_sync->confirmConfiguration();
+    waitUntilSynced();
+    QVERIFY(openElsewhere(fakeNextcloud.file).contains(QStringLiteral("Newer")));
+    QVERIFY(openElsewhere(localFile()).contains(QStringLiteral("Newer")));
+}
 
 void SyncTest::aDownloadWaitsForAFileMerge_data()
 {

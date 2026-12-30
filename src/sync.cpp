@@ -130,10 +130,10 @@ Sync::Sync(Authenticator *authenticator, QObject *parent)
     // The app keeps one file under one name. What the last sync knew about
     // it (ETag, digest, confirmation) must not carry over to a file added
     // after it was deleted: an old ETag and a different local digest would
-    // upload the new file over the remote one without a merge.
+    // upload the new file over the remote one without a merge. Dropped when
+    // the file goes and again when one comes, since the old one may have
+    // gone while the app did not run.
     connect(authenticator, &Authenticator::hasFileChanged, this, [this]() {
-        if (m_authenticator->hasFile())
-            return;
         QSettings settings(settingsPath(), QSettings::IniFormat);
         settings.remove(settingsGroup());
     });
