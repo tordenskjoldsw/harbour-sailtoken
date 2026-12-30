@@ -238,6 +238,9 @@ public:
     // credentials, and saves; reports syncMergeFinished or syncMergeFailed.
     // Refused while busy.
     bool mergeData(const QByteArray &data);
+    // For the sync too: writes changes an earlier save failed to write; does
+    // nothing while busy or without changes.
+    void save();
     // SHA-256 of the file as unlocked or last saved.
     QByteArray fileDigest() const;
     // One ST_SYNC_* setting as UTF-8, empty without a sync entry. The caller
@@ -298,7 +301,6 @@ private:
     // runs or when locked.
     bool change(const Edit &edit);
     int startUnlocking(const QStringList &sources = QStringList());
-    void save();
     void setPending(CorePending pending);
     // Also updates recycleBinItems.
     void updateAccountCount();

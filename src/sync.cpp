@@ -112,13 +112,17 @@ Sync::Sync(Authenticator *authenticator, QObject *parent)
         if (m_waitingForSave)
             finish(ServerProblem);
     });
-    // A download that arrived during a save is merged once the file is
-    // free again.
+    // A download that arrived during a save or a merge is merged once the
+    // file is free again, and a save it could not start then starts.
     auto resume = [this]() {
-        if (!m_pendingData.isEmpty() && !m_authenticator->busy()) {
+        if (m_authenticator->busy())
+            return;
+        if (!m_pendingData.isEmpty()) {
             const QByteArray data = m_pendingData;
             m_pendingData.clear();
             merge(data, m_pendingEtag);
+        } else if (m_waitingForSave) {
+            m_authenticator->save();
         }
     };
     connect(authenticator, &Authenticator::savingChanged, this, resume);
@@ -456,7 +460,7 @@ void Sync::download()
                 // Not on the server yet: this copy creates it.
                 m_mergedEtag.clear();
                 m_digest.clear();
-                upload();
+                uploadIfNeeded();
                 break;
             case NextcloudClient::Ok:
                 merge(data, etag);
@@ -470,24 +474,34 @@ void Sync::download()
 void Sync::merge(const QByteArray &data, const QByteArray &etag)
 {
     m_pendingEtag = etag;
-    m_digestBeforeMerge = m_authenticator->fileDigest();
+    // A change whose save failed is not in the file, so the file's digest
+    // cannot tell that this copy changed; without one the result is uploaded.
+    m_digestBeforeMerge = m_authenticator->dirty() ? QByteArray()
+                                                   : m_authenticator->fileDigest();
     if (!m_authenticator->mergeData(data))
         m_pendingData = data;
 }
 
-void Sync::onMerged(bool changed)
+void Sync::onMerged()
 {
     if (!m_running)
         return;
     m_mergedEtag = m_pendingEtag;
-    if (changed)
-        m_waitingForSave = true;
-    else
-        uploadIfNeeded();
+    uploadIfNeeded();
 }
 
 void Sync::uploadIfNeeded()
 {
+    // Uploads read the file. A merge or an edit that is only in memory, also
+    // one whose save failed earlier, has to get there first: with the ETag
+    // of a merge the file lacks, the upload would overwrite the server's
+    // changes. save() does nothing while a task runs; onSaved() or the end
+    // of that task goes on then.
+    if (m_authenticator->dirty()) {
+        m_waitingForSave = true;
+        m_authenticator->save();
+        return;
+    }
     const QByteArray local = m_authenticator->fileDigest();
     // Unchanged here since the last sync: whatever the server had is merged
     // now, and the server has nothing to learn from this copy.

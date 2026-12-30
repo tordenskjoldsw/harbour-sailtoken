@@ -61,6 +61,9 @@ private slots:
     void init();
     void cleanup();
     void mergesChangesOfBothSides();
+    void savesAnEarlierMergeBeforeItCountsAsSynced();
+    void uploadsAnEditWhoseSaveFailed_data();
+    void uploadsAnEditWhoseSaveFailed();
     void aDownloadWaitsForAFileMerge_data();
     void aDownloadWaitsForAFileMerge();
     void aNewPathKeepsAConfirmation();
@@ -202,6 +205,67 @@ void SyncTest::repairSaves()
     QVERIFY(QFile::remove(backups));
     QVERIFY(QFile::rename(backups + QStringLiteral("-moved"), backups));
 }
+
+void SyncTest::savesAnEarlierMergeBeforeItCountsAsSynced()
+{
+    fakeNextcloud.store(withAccount(fakeNextcloud.file, QStringLiteral("Computer")));
+    const QByteArray computerFile = fakeNextcloud.file;
+    breakSaves();
+    m_sync->sync();
+    QTRY_COMPARE_WITH_TIMEOUT(m_sync->state(), Sync::Failed, TimeoutMs);
+    // The merge is in memory now, so this one brings nothing new.
+    m_sync->sync();
+    QCOMPARE(m_sync->state(), Sync::Syncing);
+    QTRY_VERIFY_WITH_TIMEOUT(m_sync->state() != Sync::Syncing, TimeoutMs);
+    QCOMPARE(m_sync->state(), Sync::Failed);
+    QCOMPARE(fakeNextcloud.file, computerFile);
+
+    // What was only in memory is gone; the server still has it.
+    repairSaves();
+    m_authenticator->lock();
+    QCOMPARE(m_authenticator->error(), Authenticator::ChangesDiscarded);
+    m_authenticator->unlock(Password);
+    QTRY_COMPARE_WITH_TIMEOUT(m_authenticator->state(), Authenticator::Unlocked, TimeoutMs);
+    waitUntilSynced();
+    add(QStringLiteral("Phone"));
+    waitUntilSynced();
+    const QStringList issuers = openElsewhere(fakeNextcloud.file);
+    QVERIFY(issuers.contains(QStringLiteral("Computer")));
+    QVERIFY(issuers.contains(QStringLiteral("Phone")));
+}
+
+void SyncTest::uploadsAnEditWhoseSaveFailed_data()
+{
+    QTest::addColumn<bool>("onServer");
+    QTest::addColumn<bool>("changedOnServer");
+    QTest::newRow("changed on the server") << true << true;
+    QTest::newRow("unchanged on the server") << true << false;
+    QTest::newRow("missing on the server") << false << false;
+}
+
+void SyncTest::uploadsAnEditWhoseSaveFailed()
+{
+    QFETCH(bool, onServer);
+    QFETCH(bool, changedOnServer);
+    if (changedOnServer)
+        fakeNextcloud.store(withAccount(fakeNextcloud.file, QStringLiteral("Computer")));
+    if (!onServer)
+        fakeNextcloud.file.clear();
+    breakSaves();
+    add(QStringLiteral("Phone"));
+    QVERIFY(m_authenticator->dirty());
+    repairSaves();
+    m_sync->sync();
+    waitUntilSynced();
+
+    QVERIFY(!m_authenticator->dirty());
+    const QStringList issuers = openElsewhere(fakeNextcloud.file);
+    QCOMPARE(issuers.contains(QStringLiteral("Computer")), changedOnServer);
+    QVERIFY(issuers.contains(QStringLiteral("Phone")));
+}
+
+
+
 
 void SyncTest::aDownloadWaitsForAFileMerge_data()
 {
