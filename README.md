@@ -73,6 +73,9 @@ The core tests run on the host and need Rust 1.75 or newer:
 cargo test --manifest-path core/Cargo.toml
 ```
 
+`tools/run-bridge-tests.sh` runs the sync against a simulated Nextcloud on
+the host; it needs Qt 5 and no device.
+
 ## Contributing
 
 Bug reports and ideas are welcome as

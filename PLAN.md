@@ -215,6 +215,8 @@ the device (Nextcloud sync since 0.5.0):
 - If the remote file changed: download, merge (UUID, then
   `LastModificationTime`, history union, `LocationChanged`, apply
   `DeletedObjects`), save locally, upload
+- Only the saved file is uploaded, so a change that is only in memory, also
+  after a failed save, is saved first; if that fails, the sync fails
 - Sync settings and the Nextcloud app password live in an entry of the
   database marked by entry CustomData, never in settings or Secrets
 - Nextcloud Login Flow v2 by default, manual app password as a fallback
@@ -439,6 +441,12 @@ Open:
 
 Decided:
 
+- Deletions from foreign copies (2026-12-30, as in SailVault): a merge
+  applies the deletion records of the other copy only if it was unlocked
+  with the same credentials. Reason: the records carry no proof of who
+  deleted what and when, so a crafted shared file could remove accounts.
+  Cost: a copy whose master password was changed no longer deletes here;
+  its accounts stay.
 - Import scope (2026-10-10): the first import release reads Google
   Authenticator's `otpauth-migration://` QR codes, also several in a
   row, as the main way: the old phone shows the codes, SailToken scans

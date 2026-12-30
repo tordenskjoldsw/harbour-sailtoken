@@ -42,7 +42,7 @@ apps, and whoever controls it can wait for both to be unlocked.
 | The file | `~/.local/share/de.tordenskjold/sailtoken/databases/SailToken.kdbx`, owner-only permissions |
 | Key file | `~/.local/share/de.tordenskjold/sailtoken/keyfiles/SailToken.key`, unencrypted, owner-only permissions, only for a file added with one; read into RAM during an unlock |
 | Copies the user saves, originals not yet deleted, copies merged in | Documents or Downloads, encrypted like the file; key files unencrypted |
-| ETag and file digest of the last sync, digest of the confirmed sync configuration | `~/.config/de.tordenskjold/sailtoken/settings.ini` (no secrets); dropped when the file is deleted |
+| ETag and file digest of the last sync, digest of the confirmed sync configuration | `~/.config/de.tordenskjold/sailtoken/settings.ini` (no secrets); dropped when the file is deleted or a new one is stored |
 | Nextcloud app password, server, login name, path, pinned certificate | An entry of the file, encrypted like every entry and not shown in the account list; in RAM while a sync runs, also in Qt buffers that cannot be wiped |
 | Copy of the file on Nextcloud | The user's Nextcloud, encrypted like the file |
 | Backups | `~/.local/share/de.tordenskjold/sailtoken/backups/`: the three newest versions the app replaced, encrypted like the file, owner-only like the file |
@@ -187,6 +187,10 @@ Protected:
 - The header SHA-256 and HMAC and the per-block HMAC are checked before any
   decrypted data is used, so a modified file is rejected unless the
   attacker knows the master password.
+- Merging a file that was unlocked with other credentials, such as a shared
+  one, only adds and updates: its deletion records are ignored, so it cannot
+  remove accounts or groups, and attachments it refers to but does not hold
+  are left out.
 - Parsing is done in Rust with the bounds above; malformed input produces
   an error, not undefined behavior. `unsafe` code is limited to the C API.
 - TOTP settings an entry cannot express are shown as unreadable instead of
@@ -242,7 +246,8 @@ Protected:
   certificate (not the password). Setting sync up on the phone confirms it;
   a configuration that arrived any other way, such as in a file added from
   another device, sends nothing until the user accepted a dialog showing
-  the server. Entries merged from a file unlocked with other credentials
+  the server. Changing the file or accepting a new certificate keeps a
+  confirmation but never creates one. Entries merged from a file unlocked with other credentials
   lose the sync marker, so such a file cannot redirect the sync.
 - Nextcloud only receives the encrypted KDBX file. A downloaded file is
   untrusted input with the reader's bounds, and it is merged only if it
@@ -271,8 +276,8 @@ Limits:
   read the app password and the encrypted file.
 - The app password exists in Qt buffers during a sync and cannot be wiped
   there, like other Qt strings.
-- Deletions from the other copy are applied when the item did not change
-  afterwards; a server that serves a file with forged deletion records
+- Deletions from a copy with the same credentials are applied when the item
+  did not change afterwards; a server that serves a file with forged deletion records
   could only do so with the credentials of the file.
 
 ## Known limits of the implementation
