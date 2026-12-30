@@ -827,7 +827,11 @@ bool Authenticator::mergeData(const QByteArray &data)
 void Authenticator::onMergeOpened(int attempt, int status, qulonglong handle)
 {
     CoreDatabase source(reinterpret_cast<StDatabase *>(handle));
-    setMerging(false);
+    // The end of the merge is announced only after its save started and its
+    // result was reported: a sync download that waits for it starts the next
+    // merge at once, which would read the database during this one or keep
+    // the save from starting.
+    m_merging = false;
     // A lock requested meanwhile wins over the merge.
     if (attempt == m_attempt && m_state == Unlocked && m_pendingLock == PendingLock::None) {
         if (m_mergeForSync) {
@@ -860,6 +864,7 @@ void Authenticator::onMergeOpened(int attempt, int status, qulonglong handle)
         }
     }
     source.reset();
+    emit mergingChanged();
     resumePendingLock();
 }
 

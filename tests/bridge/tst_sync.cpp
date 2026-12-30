@@ -61,6 +61,8 @@ private slots:
     void init();
     void cleanup();
     void mergesChangesOfBothSides();
+    void aDownloadWaitsForAFileMerge_data();
+    void aDownloadWaitsForAFileMerge();
     void aNewPathKeepsAConfirmation();
 
 private:
@@ -200,6 +202,45 @@ void SyncTest::repairSaves()
     QVERIFY(QFile::remove(backups));
     QVERIFY(QFile::rename(backups + QStringLiteral("-moved"), backups));
 }
+
+void SyncTest::aDownloadWaitsForAFileMerge_data()
+{
+    QTest::addColumn<bool>("fileChanges");
+    QTest::newRow("the file brings changes") << true;
+    QTest::newRow("the file brings nothing") << false;
+}
+
+void SyncTest::aDownloadWaitsForAFileMerge()
+{
+    QFETCH(bool, fileChanges);
+    const QString path = m_directory->filePath(QStringLiteral("merge.kdbx"));
+    QVERIFY(writeFile(path, fileChanges ? withAccount(localFile(), QStringLiteral("File"))
+                                        : localFile()));
+    fakeNextcloud.store(withAccount(fakeNextcloud.file, QStringLiteral("Computer")));
+    fakeNextcloud.uploads.clear();
+    fakeNextcloud.holdDownloads = true;
+    m_sync->sync();
+    QTRY_VERIFY_WITH_TIMEOUT(fakeNextcloud.heldDownload, TimeoutMs);
+    add(QStringLiteral("Phone"));
+
+    QSignalSpy finished(m_authenticator.data(), &Authenticator::mergeFinished);
+    m_authenticator->mergeFile(path);
+    QVERIFY(m_authenticator->merging());
+    fakeNextcloud.releaseDownload();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_authenticator->busy(), TimeoutMs);
+    waitUntilSynced();
+
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(!m_authenticator->dirty());
+    QVERIFY(!fakeNextcloud.uploads.isEmpty());
+    // No upload, not even one a later upload corrects, drops the change.
+    for (const QByteArray &upload : fakeNextcloud.uploads)
+        QVERIFY(openElsewhere(upload).contains(QStringLiteral("Computer")));
+    const QStringList issuers = openElsewhere(fakeNextcloud.file);
+    QVERIFY(issuers.contains(QStringLiteral("Phone")));
+    QCOMPARE(issuers.contains(QStringLiteral("File")), fileChanges);
+}
+
 
 void SyncTest::aNewPathKeepsAConfirmation()
 {
