@@ -69,6 +69,9 @@ private slots:
     void aDownloadWaitsForAFileMerge_data();
     void aDownloadWaitsForAFileMerge();
     void aNewPathKeepsAConfirmation();
+    void aNewPathConfirmsNothing();
+    void aNewCertificateConfirmsNothing_data();
+    void aNewCertificateConfirmsNothing();
 
 private:
     // Another device: opens file and returns the issuers of its entries;
@@ -345,6 +348,52 @@ void SyncTest::aNewPathKeepsAConfirmation()
     m_sync->changePath(QStringLiteral("/Other.kdbx"));
     QTRY_COMPARE_WITH_TIMEOUT(fakeNextcloud.uploads.size(), 2, TimeoutMs);
     waitUntilSynced();
+    QVERIFY(m_sync->storedSettingsConfirmed());
+}
+
+void SyncTest::aNewPathConfirmsNothing()
+{
+    forgetSync();
+    fakeNextcloud.requests = 0;
+    m_sync->changePath(QStringLiteral("/Other.kdbx"));
+    QTRY_VERIFY_WITH_TIMEOUT(!m_authenticator->busy(), TimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(m_sync->state() != Sync::Syncing, TimeoutMs);
+    QVERIFY(!m_sync->storedSettingsConfirmed());
+    QCOMPARE(m_sync->problem(), Sync::Unconfirmed);
+    QVERIFY(m_sync->takeConfirmationRequest());
+    QCOMPARE(fakeNextcloud.requests, 0);
+    QCOMPARE(m_sync->storedPath(), QStringLiteral("/Other.kdbx"));
+
+    m_sync->confirmConfiguration();
+    waitUntilSynced();
+    QVERIFY(fakeNextcloud.requests > 0);
+}
+
+void SyncTest::aNewCertificateConfirmsNothing_data()
+{
+    QTest::addColumn<bool>("confirmed");
+    QTest::newRow("confirmed before") << true;
+    QTest::newRow("not confirmed before") << false;
+}
+
+void SyncTest::aNewCertificateConfirmsNothing()
+{
+    QFETCH(bool, confirmed);
+    fakeNextcloud.untrusted = true;
+    m_sync->sync();
+    QTRY_COMPARE_WITH_TIMEOUT(m_sync->state(), Sync::Failed, TimeoutMs);
+    QCOMPARE(m_sync->problem(), Sync::CertificateUnknown);
+    if (!confirmed)
+        forgetSync();
+    fakeNextcloud.untrusted = false;
+    fakeNextcloud.requests = 0;
+    m_sync->trustCertificate();
+
+    QCOMPARE(m_sync->storedSettingsConfirmed(), confirmed);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_authenticator->busy(), TimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(m_sync->state() != Sync::Syncing, TimeoutMs);
+    QCOMPARE(m_sync->state(), confirmed ? Sync::Idle : Sync::Failed);
+    QCOMPARE(fakeNextcloud.requests > 0, confirmed);
 }
 
 int main(int argc, char *argv[])

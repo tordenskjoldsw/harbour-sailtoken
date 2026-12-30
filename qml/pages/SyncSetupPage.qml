@@ -47,7 +47,9 @@ Page {
         target: sync
         onSetupChanged: {
             if (sync.setupState === Sync.SetupDone) {
-                Notices.show(qsTr("Sync set up"), Notice.Short)
+                // Otherwise the confirmation dialog follows.
+                if (sync.storedSettingsConfirmed())
+                    Notices.show(qsTr("Sync set up"), Notice.Short)
                 pageStack.pop()
             } else if (sync.setupState === Sync.SetupFailed
                        && sync.setupProblem === Sync.CertificateUnknown) {
