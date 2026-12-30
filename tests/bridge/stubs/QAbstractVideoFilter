@@ -1,0 +1,16 @@
+// Stands in for QtMultimedia, so the sync tests build without it.
+#ifndef QABSTRACTVIDEOFILTER_STUB
+#define QABSTRACTVIDEOFILTER_STUB
+
+#include <QObject>
+
+class QVideoFilterRunnable;
+
+class QAbstractVideoFilter : public QObject
+{
+public:
+    explicit QAbstractVideoFilter(QObject *parent = nullptr) : QObject(parent) {}
+    virtual QVideoFilterRunnable *createFilterRunnable() = 0;
+};
+
+#endif // QABSTRACTVIDEOFILTER_STUB

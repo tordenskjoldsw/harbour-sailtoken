@@ -1,0 +1,221 @@
+// The sync through the real Authenticator and core against a Nextcloud in memory:
+// no change made here or on another device may get lost.
+#include <QFile>
+#include <QGuiApplication>
+#include <QScopedPointer>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "accountlistmodel.h"
+#include "authenticator.h"
+#include "databases.h"
+#include "fakenextcloud.h"
+#include "sync.h"
+
+namespace {
+
+const int TimeoutMs = 30000;
+const QString Password = QStringLiteral("made-up master password");
+
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+bool writeFile(const QString &path, const QByteArray &data)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+void useHome(const QString &path)
+{
+    qputenv("XDG_DATA_HOME", QFile::encodeName(path + QStringLiteral("/data")));
+    qputenv("XDG_CONFIG_HOME", QFile::encodeName(path + QStringLiteral("/config")));
+}
+
+bool addAccount(Authenticator &authenticator, const QString &issuer)
+{
+    return authenticator.preparePending(QStringLiteral("GEZDGNBVGY3TQOJQ"), 0, 6, 30, false)
+            == Authenticator::PendingReady
+        && authenticator.addPending(issuer, QStringLiteral("user"));
+}
+
+QString settingsPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+        + QStringLiteral("/settings.ini");
+}
+
+} // namespace
+
+class SyncTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void mergesChangesOfBothSides();
+    void aNewPathKeepsAConfirmation();
+
+private:
+    // Another device: opens file and returns the issuers of its entries;
+    // with an issuer, adds an account first and stores the result in edited.
+    QStringList openElsewhere(const QByteArray &file, const QString &issuer = QString(),
+                              QByteArray *edited = nullptr);
+    QByteArray withAccount(const QByteArray &file, const QString &issuer);
+    QByteArray localFile() const;
+    void add(const QString &issuer);
+    void waitUntilSynced();
+    void makeDevice();
+    // As if the sync settings had come with a file.
+    void forgetSync();
+    // A file in place of the backup directory keeps saves from working.
+    void breakSaves();
+    void repairSaves();
+
+    QScopedPointer<QTemporaryDir> m_directory;
+    QScopedPointer<Authenticator> m_authenticator;
+    QScopedPointer<Sync> m_sync;
+    int m_devices = 0;
+};
+
+void SyncTest::init()
+{
+    fakeNextcloud = FakeNextcloud();
+    m_directory.reset(new QTemporaryDir);
+    QVERIFY(m_directory->isValid());
+    useHome(m_directory->filePath(QStringLiteral("phone")));
+    makeDevice();
+    m_authenticator->createFile(Password, Authenticator::KdfStandard);
+    QTRY_COMPARE_WITH_TIMEOUT(m_authenticator->state(), Authenticator::Unlocked, TimeoutMs);
+    m_sync->setUpManually(QStringLiteral("https://cloud.example"), QStringLiteral("/Test.kdbx"),
+                          QStringLiteral("user"), QStringLiteral("app password"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_sync->setupState(), Sync::SetupDone, TimeoutMs);
+    waitUntilSynced();
+    QCOMPARE(fakeNextcloud.uploads.size(), 1);
+}
+
+void SyncTest::makeDevice()
+{
+    m_sync.reset();
+    m_authenticator.reset(new Authenticator);
+    m_sync.reset(new Sync(m_authenticator.data()));
+}
+
+void SyncTest::forgetSync()
+{
+    QSettings settings(settingsPath(), QSettings::IniFormat);
+    settings.remove(QStringLiteral("sync"));
+}
+
+void SyncTest::cleanup()
+{
+    m_sync.reset();
+    m_authenticator.reset();
+    m_directory.reset();
+}
+
+QStringList SyncTest::openElsewhere(const QByteArray &file, const QString &issuer,
+                                    QByteArray *edited)
+{
+    const QString home = m_directory->filePath(QStringLiteral("device-%1").arg(++m_devices));
+    const QString path = home + QStringLiteral(".kdbx");
+    QStringList issuers;
+    useHome(home);
+    {
+        Authenticator other;
+        if (!writeFile(path, file))
+            return issuers;
+        other.setSourcePath(path);
+        other.addFile(Password, Authenticator::KdfStandard);
+        QTest::qWaitFor([&other] { return other.state() == Authenticator::Unlocked; }, TimeoutMs);
+        if (!issuer.isEmpty()) {
+            addAccount(other, issuer);
+            QTest::qWaitFor([&other] { return !other.busy(); }, TimeoutMs);
+        }
+        if (edited)
+            *edited = readFile(Databases::databasePath(Databases::DefaultName));
+        AccountListModel accounts;
+        accounts.setSource(&other);
+        accounts.componentComplete();
+        for (int row = 0; row < accounts.rowCount(); ++row)
+            issuers.append(accounts.data(accounts.index(row), AccountListModel::IssuerRole)
+                               .toString());
+    }
+    useHome(m_directory->filePath(QStringLiteral("phone")));
+    return issuers;
+}
+
+QByteArray SyncTest::withAccount(const QByteArray &file, const QString &issuer)
+{
+    QByteArray edited;
+    openElsewhere(file, issuer, &edited);
+    return edited;
+}
+
+QByteArray SyncTest::localFile() const
+{
+    return readFile(Databases::databasePath(Databases::DefaultName));
+}
+
+void SyncTest::add(const QString &issuer)
+{
+    QVERIFY(addAccount(*m_authenticator, issuer));
+    QTRY_VERIFY_WITH_TIMEOUT(!m_authenticator->busy(), TimeoutMs);
+}
+
+void SyncTest::waitUntilSynced()
+{
+    QTRY_COMPARE_WITH_TIMEOUT(m_sync->state(), Sync::Idle, TimeoutMs);
+}
+
+void SyncTest::mergesChangesOfBothSides()
+{
+    fakeNextcloud.store(withAccount(fakeNextcloud.file, QStringLiteral("Computer")));
+    add(QStringLiteral("Phone"));
+    waitUntilSynced();
+
+    const QStringList issuers = openElsewhere(fakeNextcloud.file);
+    QVERIFY(issuers.contains(QStringLiteral("Computer")));
+    QVERIFY(issuers.contains(QStringLiteral("Phone")));
+    QCOMPARE(fakeNextcloud.file, localFile());
+}
+
+void SyncTest::breakSaves()
+{
+    const QString backups = Databases::backupDirectory();
+    QVERIFY(QFile::rename(backups, backups + QStringLiteral("-moved")));
+    QVERIFY(writeFile(backups, "x"));
+}
+
+void SyncTest::repairSaves()
+{
+    const QString backups = Databases::backupDirectory();
+    QVERIFY(QFile::remove(backups));
+    QVERIFY(QFile::rename(backups + QStringLiteral("-moved"), backups));
+}
+
+void SyncTest::aNewPathKeepsAConfirmation()
+{
+    m_sync->changePath(QStringLiteral("/Other.kdbx"));
+    QTRY_COMPARE_WITH_TIMEOUT(fakeNextcloud.uploads.size(), 2, TimeoutMs);
+    waitUntilSynced();
+}
+
+int main(int argc, char *argv[])
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("de.tordenskjold"));
+    QCoreApplication::setApplicationName(QStringLiteral("sailtoken-tests"));
+    SyncTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_sync.moc"
