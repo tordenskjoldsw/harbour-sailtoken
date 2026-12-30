@@ -1,1 +1,3 @@
+Fixed: accounts could get lost in rare cases, for example when a sync met a merge or after a save had failed. SailToken now saves every change before it syncs. Please update if you use the sync.
+Safer: sync settings that came with a file always need your confirmation first, also after you change the path. Merging a file with another password no longer deletes your accounts.
 Fixed: KeePass 2 could not open a file with AES-KDF after SailToken had saved it ("Unknown key derivation function"). Save the file once with this version, for example by editing an account, and KeePass 2 opens it again. KeePassXC was not affected.
