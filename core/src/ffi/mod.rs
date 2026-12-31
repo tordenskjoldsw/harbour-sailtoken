@@ -21,6 +21,7 @@ use crate::import::ImportError;
 use crate::kdbx::{Database, KdbxError};
 use crate::otp::{OtpError, TotpSettings};
 use crate::qr::{self, LumaFrame, QrError};
+use crate::secret::wiping_the_stack;
 
 pub const ST_OK: i32 = 0;
 pub const ST_INVALID_ARGUMENT: i32 = 1;
@@ -237,6 +238,18 @@ fn kdbx_status(error: KdbxError) -> i32 {
         | KdbxError::NotInRecycleBin => ST_INVALID_ARGUMENT,
         KdbxError::UnknownGroup | KdbxError::UnknownEntry => ST_NOT_FOUND,
     }
+}
+
+/// Opens a database and moves it to the heap, both on a stack that is wiped:
+/// its keys pass through there on the way.
+fn hand_out(out: &mut *mut StDatabase, open: impl FnOnce() -> Result<Database, KdbxError>) -> i32 {
+    wiping_the_stack(|| match open() {
+        Ok(database) => {
+            *out = Box::into_raw(Box::new(StDatabase { database }));
+            ST_OK
+        }
+        Err(error) => kdbx_status(error),
+    })
 }
 
 fn otp_status(error: OtpError) -> i32 {

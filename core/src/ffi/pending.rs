@@ -11,6 +11,7 @@ use super::{
 };
 use crate::import::{read_migration_uri, ImportError};
 use crate::otp::{self, Algorithm, Encoder, OtpError, ParsedUri, TotpSettings};
+use crate::secret::wiping_the_stack;
 
 /// Decodes the first QR code in a camera frame and reads it as an
 /// `otpauth://totp/` URI; the payload never leaves the core. The frame has
@@ -44,15 +45,17 @@ pub unsafe extern "C" fn st_pending_from_frame(
     if pixels.is_empty() {
         return ST_INVALID_ARGUMENT;
     }
-    let payload = match decode_frame(pixels, width, height, row_stride, pixel_step) {
-        Ok(payload) => payload,
-        Err(error) => return qr_status(error),
-    };
-    let uri = std::str::from_utf8(&payload).expect("the QR decoder returns UTF-8");
-    if !matches!(read_migration_uri(uri), Err(ImportError::NotAnExport)) {
-        return ST_EXPORT_CODE;
-    }
-    deliver(otp::parse_uri(uri), out)
+    wiping_the_stack(|| {
+        let payload = match decode_frame(pixels, width, height, row_stride, pixel_step) {
+            Ok(payload) => payload,
+            Err(error) => return qr_status(error),
+        };
+        let uri = std::str::from_utf8(&payload).expect("the QR decoder returns UTF-8");
+        if !matches!(read_migration_uri(uri), Err(ImportError::NotAnExport)) {
+            return ST_EXPORT_CODE;
+        }
+        deliver(otp::parse_uri(uri), out)
+    })
 }
 
 /// Reads an `otpauth://totp/` URI, such as one pasted by the user.
@@ -72,7 +75,7 @@ pub unsafe extern "C" fn st_pending_from_uri(
         return ST_INVALID_ARGUMENT;
     };
     *out = std::ptr::null_mut();
-    deliver(otp::parse_uri(uri), out)
+    wiping_the_stack(|| deliver(otp::parse_uri(uri), out))
 }
 
 /// An account typed in by hand: a Base32 secret, `ST_ALGORITHM_*`, digits
@@ -114,15 +117,17 @@ pub unsafe extern "C" fn st_pending_from_secret(
     let Ok(digits) = u8::try_from(digits) else {
         return otp_status(OtpError::InvalidSettings);
     };
-    let settings = TotpSettings::new(secret, algorithm, digits, period, encoder);
-    deliver(
-        settings.map(|settings| ParsedUri {
-            issuer: String::new(),
-            account: String::new(),
-            settings,
-        }),
-        out,
-    )
+    wiping_the_stack(|| {
+        let settings = TotpSettings::new(secret, algorithm, digits, period, encoder);
+        deliver(
+            settings.map(|settings| ParsedUri {
+                issuer: String::new(),
+                account: String::new(),
+                settings,
+            }),
+            out,
+        )
+    })
 }
 
 /// The issuer (`ST_TEXT_ISSUER`) or account name (`ST_TEXT_NAME`) read
@@ -181,7 +186,7 @@ pub unsafe extern "C" fn st_pending_code(
     let (Some(pending), Some(now)) = (unsafe { pending.as_ref() }, unix_seconds(now)) else {
         return ST_INVALID_ARGUMENT;
     };
-    *code_out = StString::new(&otp::code_at(&pending.settings, now));
+    *code_out = wiping_the_stack(|| StString::new(&otp::code_at(&pending.settings, now)));
     *remaining_out = otp::seconds_remaining(&pending.settings, now);
     ST_OK
 }

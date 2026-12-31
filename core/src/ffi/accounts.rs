@@ -8,6 +8,7 @@ use super::{
 };
 use crate::accounts::{self, Account, AccountKind, UUID_LENGTH};
 use crate::otp::Encoder;
+use crate::secret::wiping_the_stack;
 
 /// Lists the accounts outside the recycle bin in document order.
 ///
@@ -26,7 +27,7 @@ pub unsafe extern "C" fn st_account_list(
         return ST_INVALID_ARGUMENT;
     };
     *out = std::ptr::null_mut();
-    match accounts::list(&database.database) {
+    match wiping_the_stack(|| accounts::list(&database.database)) {
         Ok(accounts) => {
             *out = Box::into_raw(Box::new(StAccountList { accounts }));
             ST_OK
@@ -261,7 +262,7 @@ pub unsafe extern "C" fn st_account_code(
     else {
         return ST_INVALID_ARGUMENT;
     };
-    match accounts::code(&database.database, &uuid, now) {
+    match wiping_the_stack(|| accounts::code(&database.database, &uuid, now)) {
         Ok((code, remaining)) => {
             *code_out = StString::new(&code);
             *remaining_out = remaining;
@@ -306,7 +307,8 @@ pub unsafe extern "C" fn st_account_add(
     }
     // SAFETY: uuid_out is valid for 16 bytes, as the caller guarantees.
     unsafe { write_uuid(uuid_out, &[0; UUID_LENGTH]) };
-    match accounts::add(&mut database.database, issuer, name, &pending.settings, now) {
+    let add = || accounts::add(&mut database.database, issuer, name, &pending.settings, now);
+    match wiping_the_stack(add) {
         Ok(uuid) => {
             // SAFETY: uuid_out is valid for 16 bytes, as the caller guarantees.
             unsafe { write_uuid(uuid_out, &uuid) };

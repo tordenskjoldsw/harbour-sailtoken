@@ -301,8 +301,13 @@ Limits:
   seed when a code is computed, are freed without zeroing.
 - **Compression buffers are not wiped.** `flate2` keeps part of the
   plaintext in internal buffers that are freed without zeroing.
-- **Copies by the compiler.** The compiler may leave copies of secrets in
-  registers or stack slots that are not wiped.
+- **Copies by the compiler.** The compiler leaves copies of secrets on the
+  stack. The calls that open, create and save the file, compute codes and
+  read, add or import accounts run on 128 KiB of stack that are overwritten
+  afterwards. Up to 0.6.2 they were not, and the composite key, the master
+  password and traces of a TOTP secret could stay in memory after a lock.
+  `cargo run --release --example residue` in `core/` checks this for
+  everything but the camera. Registers are not wiped.
 - **Memory paging.** The phone swaps to zram (compressed RAM, checked for
   SailVault), not to flash. The app does not lock its memory.
 - **Crash dumps.** `kernel.core_pattern` is `|/bin/false` on the Jolla Phone

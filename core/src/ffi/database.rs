@@ -1,10 +1,11 @@
 //! Opening, creating, saving and locking an authenticator file.
 
 use super::{
-    bytes, kdbx_status, utf8, StBytes, StDatabase, StMergeChanges, ST_INVALID_ARGUMENT,
+    bytes, hand_out, kdbx_status, utf8, StBytes, StDatabase, StMergeChanges, ST_INVALID_ARGUMENT,
     ST_KDF_HIGH, ST_KDF_MAXIMUM, ST_KDF_STANDARD, ST_OK,
 };
 use crate::kdbx::{self, CompositeKey, Database, KdfLevel};
+use crate::secret::wiping_the_stack;
 
 fn kdf_level(level: u32) -> Option<KdfLevel> {
     match level {
@@ -122,18 +123,13 @@ pub unsafe extern "C" fn st_database_open(
     ) else {
         return ST_INVALID_ARGUMENT;
     };
-    let opened = CompositeKey::new(
-        has_password.then_some(password),
-        (!key_file.is_empty()).then_some(key_file),
-    )
-    .and_then(|key| Database::open(data, key));
-    match opened {
-        Ok(database) => {
-            *out = Box::into_raw(Box::new(StDatabase { database }));
-            ST_OK
-        }
-        Err(error) => kdbx_status(error),
-    }
+    hand_out(out, || {
+        let key = CompositeKey::new(
+            has_password.then_some(password),
+            (!key_file.is_empty()).then_some(key_file),
+        )?;
+        Database::open(data, key)
+    })
 }
 
 /// Creates an empty file named `name`, protected by `password` with the
@@ -171,17 +167,12 @@ pub unsafe extern "C" fn st_database_create(
     ) else {
         return ST_INVALID_ARGUMENT;
     };
-    let created = CompositeKey::new(Some(password), None)
-        .and_then(|key| Database::create(key, name, level, now))
-        .and_then(|database| Ok((database.save()?, database)));
-    match created {
-        Ok((file, database)) => {
-            *file_out = StBytes::new(file);
-            *out = Box::into_raw(Box::new(StDatabase { database }));
-            ST_OK
-        }
-        Err(error) => kdbx_status(error),
-    }
+    hand_out(out, || {
+        let key = CompositeKey::new(Some(password), None)?;
+        let database = Database::create(key, name, level, now)?;
+        *file_out = StBytes::new(database.save()?);
+        Ok(database)
+    })
 }
 
 /// Serializes the file with fresh seeds, verified by decrypting it again.
@@ -203,7 +194,7 @@ pub unsafe extern "C" fn st_database_save(database: *const StDatabase, out: *mut
     let Some(database) = (unsafe { database.as_ref() }) else {
         return ST_INVALID_ARGUMENT;
     };
-    match database.database.save() {
+    match wiping_the_stack(|| database.database.save()) {
         Ok(file) => {
             *out = StBytes::new(file);
             ST_OK
@@ -239,13 +230,7 @@ pub unsafe extern "C" fn st_database_open_like(
     }) else {
         return ST_INVALID_ARGUMENT;
     };
-    match like.database.open_like(data) {
-        Ok(database) => {
-            *out = Box::into_raw(Box::new(StDatabase { database }));
-            ST_OK
-        }
-        Err(error) => kdbx_status(error),
-    }
+    hand_out(out, || like.database.open_like(data))
 }
 
 /// Merges another copy of the file into `database` as KeePassXC does, and

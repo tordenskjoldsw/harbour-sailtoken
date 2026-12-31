@@ -12,6 +12,7 @@ use super::{
 };
 use crate::accounts;
 use crate::import::{read_aegis, read_migration_uri, Import, MigrationBatch, SkipReason};
+use crate::secret::wiping_the_stack;
 
 pub(super) enum ImportState {
     Empty,
@@ -120,12 +121,14 @@ pub unsafe extern "C" fn st_import_from_frame(
     let status = if pixels.is_empty() {
         ST_INVALID_ARGUMENT
     } else {
-        match decode_frame(pixels, width, height, row_stride, pixel_step) {
-            Ok(payload) => {
-                import.add(std::str::from_utf8(&payload).expect("the QR decoder returns UTF-8"))
-            }
-            Err(error) => qr_status(error),
-        }
+        wiping_the_stack(
+            || match decode_frame(pixels, width, height, row_stride, pixel_step) {
+                Ok(payload) => {
+                    import.add(std::str::from_utf8(&payload).expect("the QR decoder returns UTF-8"))
+                }
+                Err(error) => qr_status(error),
+            },
+        )
     };
     let (scanned, size) = import.progress();
     // At most MAX_BATCH_SIZE.
@@ -171,7 +174,7 @@ pub unsafe extern "C" fn st_import_from_file(
             None => return ST_INVALID_ARGUMENT,
         }
     };
-    match read_aegis(data, password) {
+    wiping_the_stack(|| match read_aegis(data, password) {
         Ok(read) => {
             import.state = ImportState::Done {
                 import: read,
@@ -180,7 +183,7 @@ pub unsafe extern "C" fn st_import_from_file(
             ST_OK
         }
         Err(error) => import_status(error),
-    }
+    })
 }
 
 /// The accounts of a complete import and the entries it skips by reason;
@@ -273,7 +276,7 @@ pub unsafe extern "C" fn st_import_duplicates(
     // SAFETY: flags_out is valid for count bytes, as the caller guarantees.
     let flags = unsafe { slice::from_raw_parts_mut(flags_out, count) };
     flags.fill(0);
-    match accounts::duplicates(&database.database, &import.accounts) {
+    match wiping_the_stack(|| accounts::duplicates(&database.database, &import.accounts)) {
         Ok(duplicates) => {
             for (flag, duplicate) in flags.iter_mut().zip(duplicates) {
                 *flag = u8::from(duplicate);
@@ -325,13 +328,16 @@ pub unsafe extern "C" fn st_import_add(
         if chosen == 0 {
             continue;
         }
-        if let Err(error) = accounts::add(
-            &mut database.database,
-            &account.issuer,
-            &account.account,
-            &account.settings,
-            now,
-        ) {
+        let add = || {
+            accounts::add(
+                &mut database.database,
+                &account.issuer,
+                &account.account,
+                &account.settings,
+                now,
+            )
+        };
+        if let Err(error) = wiping_the_stack(add) {
             return super::account_status(error);
         }
         *added_out += 1;
