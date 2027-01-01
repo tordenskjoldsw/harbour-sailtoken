@@ -21,6 +21,10 @@ keeps AES-KDF, which KeePass 2 refused to open; every fixture saved by
 it opens in KeePass 2.61.1 except Twofish, which was not checked.
 0.6.2 (2026-12-30) fixes data loss in the sync and the merge, ported from
 SailVault 0.8.4, with sync tests on the host (`tests/bridge`).
+0.6.3 leaves no key, master password or TOTP secret in memory after a
+lock (`core/examples/residue.rs`, run on the host). Verified on the Jolla
+Phone (2026-12-31): unlocking, codes, scanning a QR code, typing a secret,
+and both accounts still there after a lock.
 
 SailToken is the "separate authenticator app" that SailVault's plan
 (section 4 there) left for a later, independent project. It shares no

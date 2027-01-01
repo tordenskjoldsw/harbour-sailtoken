@@ -1,3 +1,9 @@
+* Sat Jan 02 2027 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.3-1
+- Leave no key, master password or account secret in memory after the app
+  locks; up to 0.6.2 copies could stay there
+- Save files whose XML attributes hold forbidden characters; they opened,
+  but every save failed
+
 * Wed Dec 30 2026 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.2-1
 - Fix data loss when a sync, a merge or a failed save met: every change is
   saved before it is uploaded
