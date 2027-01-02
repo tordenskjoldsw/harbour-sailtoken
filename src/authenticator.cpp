@@ -20,6 +20,8 @@ Authenticator::Error errorFor(int status)
         return Authenticator::WrongPassword;
     case ST_INVALID_KEY_FILE:
         return Authenticator::InvalidKeyFile;
+    case StatusKeyFileTooLarge:
+        return Authenticator::KeyFileTooLarge;
     case ST_NOT_KDBX:
         return Authenticator::NotKdbx;
     case ST_UNSUPPORTED_FORMAT:
@@ -281,6 +283,11 @@ QString Authenticator::pendingText(uint32_t column) const
 int Authenticator::recycleBinItems() const
 {
     return m_recycleBinItems;
+}
+
+int Authenticator::maxKeyFileMegabytes() const
+{
+    return static_cast<int>(MaxKeyFileBytes / (1024 * 1024));
 }
 
 int Authenticator::clipboardClearSeconds() const

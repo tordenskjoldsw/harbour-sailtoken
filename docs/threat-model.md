@@ -63,8 +63,9 @@ Rust core                 KDBX4 parsing and writing, KDF, encryption, TOTP,
 - The Rust core holds the decrypted file and the secrets. The KDBX code is
   SailVault's (copied, see `PLAN.md` section 5), with the same bounds on
   untrusted files: header size, KDF parameters, payload (256 MiB),
-  decompressed XML (512 MiB), XML depth (128) and attributes per element
-  (64). Decrypted buffers, cipher states and the Argon2 working memory are
+  decompressed XML (512 MiB), XML depth (128), attributes per element
+  (64) and key files (32 MiB, of which an XML key file may have 1 MiB; any
+  other file is only hashed). Decrypted buffers, cipher states and the Argon2 working memory are
   zeroized when dropped.
 - Seeds never cross the C API. The bridge gets issuers, account names, the
   code for the current time step and the seconds left. A typed secret

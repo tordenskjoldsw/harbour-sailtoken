@@ -72,6 +72,8 @@ private slots:
     void aNewPathConfirmsNothing();
     void aNewCertificateConfirmsNothing_data();
     void aNewCertificateConfirmsNothing();
+    void namesAKeyFileThatIsTooLarge_data();
+    void namesAKeyFileThatIsTooLarge();
 
 private:
     // Another device: opens file and returns the issuers of its entries;
@@ -302,6 +304,32 @@ void SyncTest::mergesAnOlderCopyAddedLater()
     waitUntilSynced();
     QVERIFY(openElsewhere(fakeNextcloud.file).contains(QStringLiteral("Newer")));
     QVERIFY(openElsewhere(localFile()).contains(QStringLiteral("Newer")));
+}
+
+void SyncTest::namesAKeyFileThatIsTooLarge_data()
+{
+    QTest::addColumn<int>("excess");
+    QTest::addColumn<int>("error");
+    // Read and hashed, but this file was never protected with it.
+    QTest::newRow("as large as allowed") << 0 << int(Authenticator::WrongPassword);
+    QTest::newRow("one byte more") << 1 << int(Authenticator::KeyFileTooLarge);
+}
+
+void SyncTest::namesAKeyFileThatIsTooLarge()
+{
+    QFETCH(int, excess);
+    QFETCH(int, error);
+    const QString copy = m_directory->filePath(QStringLiteral("copy.kdbx"));
+    const QString keyFile = m_directory->filePath(QStringLiteral("photo.jpg"));
+    QVERIFY(writeFile(copy, localFile()));
+    QVERIFY(writeFile(keyFile, QByteArray(m_authenticator->maxKeyFileMegabytes() * 1024 * 1024 + excess, 'p')));
+    QVERIFY(m_authenticator->removeFile());
+
+    m_authenticator->setSourcePath(copy);
+    m_authenticator->setSourceKeyFilePath(keyFile);
+    m_authenticator->addFile(Password, Authenticator::KdfStandard);
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_authenticator->error()), error, TimeoutMs);
+    QVERIFY(m_authenticator->state() != Authenticator::Unlocked);
 }
 
 void SyncTest::aDownloadWaitsForAFileMerge_data()

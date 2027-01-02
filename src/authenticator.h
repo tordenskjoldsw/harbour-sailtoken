@@ -51,6 +51,7 @@ class Authenticator : public QObject
     Q_PROPERTY(QString pendingIssuer READ pendingIssuer NOTIFY pendingChanged)
     Q_PROPERTY(QString pendingName READ pendingName NOTIFY pendingChanged)
     Q_PROPERTY(int clipboardClearSeconds READ clipboardClearSeconds CONSTANT)
+    Q_PROPERTY(int maxKeyFileMegabytes READ maxKeyFileMegabytes CONSTANT)
     Q_PROPERTY(bool hasImport READ hasImport NOTIFY importChanged)
     Q_PROPERTY(bool importingFile READ importingFile NOTIFY importingFileChanged)
 
@@ -66,6 +67,7 @@ public:
         NoError,
         WrongPassword,
         InvalidKeyFile,
+        KeyFileTooLarge,
         NotKdbx,
         UnsupportedFormat,
         Corrupted,
@@ -146,6 +148,7 @@ public:
     QString pendingIssuer() const;
     QString pendingName() const;
     int clipboardClearSeconds() const;
+    int maxKeyFileMegabytes() const;
     bool hasImport() const;
     bool importingFile() const;
 

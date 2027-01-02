@@ -11,11 +11,14 @@ enum DatabaseFileStatus {
     StatusTooLarge = -2,
     StatusFileUnwritable = -3,
     StatusFileExists = -4,
-    StatusFileChanged = -5
+    StatusFileChanged = -5,
+    StatusKeyFileTooLarge = -6
 };
 
 const qint64 MaxDatabaseBytes = 256 * 1024 * 1024;
-const qint64 MaxKeyFileBytes = 1024 * 1024;
+// Any file can be a key file in KeePassXC, also a photo. The whole file is in
+// memory while it is hashed.
+const qint64 MaxKeyFileBytes = 32 * 1024 * 1024;
 // The core's limit for an export file of another app (MAX_AEGIS_LENGTH).
 const qint64 MaxImportFileBytes = 16 * 1024 * 1024;
 
