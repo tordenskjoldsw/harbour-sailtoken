@@ -1,7 +1,7 @@
 Name:       harbour-sailtoken
 
 Summary:    Authenticator for TOTP codes in a KeePass-compatible file
-Version:    0.6.3
+Version:    0.6.4
 Release:    1
 License:    MIT
 URL:        https://github.com/tordenskjoldsw/harbour-sailtoken

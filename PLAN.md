@@ -25,6 +25,9 @@ SailVault 0.8.4, with sync tests on the host (`tests/bridge`).
 lock (`core/examples/residue.rs`, run on the host). Verified on the Jolla
 Phone (2026-12-31): unlocking, codes, scanning a QR code, typing a secret,
 and both accounts still there after a lock.
+0.6.4 accepts key files up to 32 MiB instead of 1 MiB, ported from
+SailVault 0.9.1. Verified on the Jolla Phone (2027-01-02): an existing
+file opens. The limit itself is tested on the host only.
 
 SailToken is the "separate authenticator app" that SailVault's plan
 (section 4 there) left for a later, independent project. It shares no

@@ -1,3 +1,8 @@
+* Sat Jan 02 2027 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.4-1
+- Accept key files up to 32 MiB; a key file over 1 MiB, such as a photo,
+  could not be used
+- Say so when a key file is too large, instead of naming the file
+
 * Sat Jan 02 2027 Tobias Kaminski <instance_maintainer@protonmail.com> - 0.6.3-1
 - Leave no key, master password or account secret in memory after the app
   locks; up to 0.6.2 copies could stay there
