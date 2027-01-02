@@ -20,7 +20,8 @@ Page {
     // the password is all that protects it.
     readonly property bool canUnlock: adding ? passwordField.text.length > 0 : authenticator.hasFile
     readonly property bool passwordError: authenticator.error === Authenticator.WrongPassword
-    readonly property bool keyFileError: adding && authenticator.error === Authenticator.InvalidKeyFile
+    readonly property bool keyFileError: adding && (authenticator.error === Authenticator.InvalidKeyFile
+                                                     || authenticator.error === Authenticator.KeyFileTooLarge)
     readonly property bool fileError: authenticator.error !== Authenticator.NoError && !passwordError
                                       && !keyFileError
 
@@ -38,6 +39,7 @@ Page {
         case Authenticator.WrongPassword:
             return withKeyFile ? qsTr("Wrong password or key file") : qsTr("Wrong password")
         case Authenticator.InvalidKeyFile: return qsTr("The key file is not valid")
+        case Authenticator.KeyFileTooLarge: return qsTr("The key file is larger than %1 MB. Choose a smaller one in KeePassXC").arg(authenticator.maxKeyFileMegabytes)
         case Authenticator.NotKdbx: return qsTr("The file is not a KeePass-compatible file")
         case Authenticator.UnsupportedFormat: return qsTr("The file uses an unsupported format")
         case Authenticator.Corrupted: return qsTr("The file is damaged")
